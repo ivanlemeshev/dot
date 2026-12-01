@@ -1,0 +1,7 @@
+{
+  "name": "ANSI",
+  "base": "dark-ansi",
+  "overrides": {
+    "userMessageBackground": "ansi:black"
+  }
+}
