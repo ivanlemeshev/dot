@@ -10,6 +10,7 @@ git_min_colors = "'color.branch.upstream=brightblack' 'color.decorate.remoteBran
 
 [dotfiles]
 "~/.config/bat" = { source = "bat" }
+"~/.claude/themes/ansi.json" = { source = "~/.local/state/dotfiles-palette/claude-theme.json" }
 "~/.config/ripgrep" = { source = "ripgrep" }
 "~/.config/git/colors" = { source = "git/colors" }
 "~/.config/oh-my-posh/theme.omp.json" = { source = "oh-my-posh/theme.omp.json" }

@@ -56,6 +56,16 @@ function Set-UnixPalette([string]$Directory) {
     Set-PaletteLink (Join-Path $state 'active') $Directory
 }
 
+function Set-ClaudeTheme([string]$Directory) {
+    $ghostty = [IO.File]::ReadAllText((Join-Path $Directory 'ghostty'))
+    $background = [regex]::Match($ghostty, '(?m)^background\s*=\s*(\S+)').Groups[1].Value
+    $white = [regex]::Match($ghostty, '(?m)^palette\s*=\s*15=(\S+)').Groups[1].Value
+    # NOTE: Light palettes with color 0 as the background still use the dark ANSI roles.
+    $variant = if ($background -and $background -eq $white) { 'light' } else { 'dark' }
+    $root = Split-Path -Parent $PSScriptRoot
+    Set-PaletteLink (Join-Path (Get-PaletteStateDirectory) 'claude-theme.json') (Join-Path $root "claude/themes/ansi-$variant.json")
+}
+
 function Initialize-MinimalBatTheme {
     if (-not $env:BAT_CONFIG_DIR -or
         -not (Test-Path -LiteralPath (Join-Path $env:BAT_CONFIG_DIR 'themes/custom-min.tmTheme'))) { return }
@@ -135,12 +145,14 @@ function Invoke-Palette {
                 } else {
                     Set-UnixPalette $directory
                 }
+                Set-ClaudeTheme $directory
                 $selection = Join-Path $state 'selection'
                 if (-not (Test-Path -LiteralPath $selection) -or [IO.File]::ReadAllText($selection) -cne "$selected`n") {
                     [IO.File]::WriteAllText($selection, "$selected`n", [Text.UTF8Encoding]::new($false))
                 }
             } catch {
                 if (-not $windows -and $currentDirectory) { Set-UnixPalette $currentDirectory }
+                if ($currentDirectory) { Set-ClaudeTheme $currentDirectory }
                 throw
             }
             if ($Command -eq 'use') {

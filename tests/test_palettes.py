@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+LIGHT_CLAUDE_THEMES = {"emberline-light", "quiet-signal-light"}
 EXPECTED = {
     "alabaster-dark": "0e1415 e25d56 73ca50 e9bf57 4a88e4 915caf 23acdd cecece 777777 f36868 88db3f f0bf7a 6f8fdb e987e9 4ac9e2 ffffff".split(),
     "alabaster-light": "f7f7f7 aa3731 448c27 cb9000 325cc0 7a3e9d 0083b2 000000 777777 f05050 60cb00 ffbc5d 007acc e64ce6 00aacb 000000".split(),
@@ -251,6 +252,11 @@ class PaletteTests(unittest.TestCase):
                 ghostty.read_bytes(),
                 (ROOT / "palettes" / name / "ghostty").read_bytes(),
             )
+            variant = "light" if name in LIGHT_CLAUDE_THEMES else "dark"
+            self.assertEqual(
+                (self.state / "claude-theme.json").read_bytes(),
+                (ROOT / f"claude/themes/ansi-{variant}.json").read_bytes(),
+            )
             selection_time = (self.state / "selection").stat().st_mtime_ns
             active_time = (self.state / "active").lstat().st_mtime_ns
             self.run_palette("prepare")
@@ -320,10 +326,12 @@ class PaletteTests(unittest.TestCase):
         config.mkdir()
         ghostty = self.directory / "ghostty"
         iterm = self.directory / "iterm2.json"
+        claude = self.directory / "claude.json"
         (config / "config.toml").write_text(
             "[dotfiles]\n"
             + f"{json.dumps(str(ghostty))} = {{ source = {json.dumps(str(self.state / 'ghostty'))} }}\n"
             + f"{json.dumps(str(iterm))} = {{ source = {json.dumps(str(self.state / 'active/iterm2.json'))} }}\n"
+            + f"{json.dumps(str(claude))} = {{ source = {json.dumps(str(self.state / 'claude-theme.json'))} }}\n"
         )
         env = dict(
             self.env,
@@ -356,9 +364,15 @@ class PaletteTests(unittest.TestCase):
             iterm.read_bytes(),
             (ROOT / "palettes/charcoal-pastel/iterm2.json").read_bytes(),
         )
+        self.run_palette("use", "quiet-signal-light")
+        self.assertEqual(
+            claude.read_bytes(),
+            (ROOT / "claude/themes/ansi-light.json").read_bytes(),
+        )
         mise("unapply")
         self.assertFalse(ghostty.is_symlink())
         self.assertFalse(iterm.is_symlink())
+        self.assertFalse(claude.is_symlink())
 
     @unittest.skipIf(os.name == "nt", "The Fedora adapter requires Bash and jq.")
     def test_fedora_link_migration_and_restore(self):

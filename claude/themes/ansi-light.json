@@ -1,0 +1,7 @@
+{
+  "name": "ANSI",
+  "base": "light-ansi",
+  "overrides": {
+    "userMessageBackground": "ansi:whiteBright"
+  }
+}
