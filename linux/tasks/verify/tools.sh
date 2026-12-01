@@ -7,7 +7,7 @@ for tool in go golangci-lint julia lua node pnpm powershell python rust uv zig y
   mise where "$tool"
 done
 
-for command_name in ansible bat bwrap cc clang clang-format clang-tidy clangd cmake curl direnv fd ffmpeg fish fc-list fzf gcc gdb gh git ghostty htop jq less nvim pandoc pip3 pkg-config pwsh rg rustfmt shellcheck strace tmux tree tree-sitter unzip vim wget wt xxd yt-dlp grpcurl runic codex claude wl-copy xclip; do
+for command_name in ansible bat bwrap cc clang clang-format clang-tidy clangd cmake curl direnv fd ffmpeg fish fc-list fzf gcc gdb gh git ghostty htop jq less nvim pandoc pip3 pkg-config pwsh rg rustfmt shellcheck strace tmux tree tree-sitter unzip vim wget wt xxd yt-dlp grpcurl rtk runic codex claude wl-copy xclip; do
   command -v "$command_name"
 done
 
@@ -30,6 +30,7 @@ tree-sitter --version
 fzf --version
 bat --version
 wt --version
+rtk --version
 grpcurl -version
 oh-my-posh --version
 codex --version
