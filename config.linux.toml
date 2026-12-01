@@ -43,7 +43,8 @@ run = "julia -e 'using Pkg; Pkg.Apps.add(\"Runic\")' && test -x $HOME/.julia/bin
 
 [tasks."configure:assistants"]
 description = "Install command line assistants"
-depends = ["configure:codex", "configure:claude"]
+depends = ["configure:claude"]
+run = [{ task = "configure:codex" }, { task = "configure:pi" }]
 
 [tasks."configure:codex"]
 description = "Install Codex CLI"
@@ -52,6 +53,10 @@ run = "npm install --global @openai/codex && command -v codex"
 [tasks."configure:claude"]
 description = "Install Claude Code"
 run = "curl -fsSL https://claude.ai/install.sh | bash && command -v claude"
+
+[tasks."configure:pi"]
+description = "Install Pi"
+run = "npm install --global --ignore-scripts @earendil-works/pi-coding-agent && command -v pi"
 
 [tasks."configure:oh-my-posh"]
 description = "Install Oh My Posh"

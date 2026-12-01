@@ -31,6 +31,7 @@ foreach ($extension in Get-RequiredVSCodeExtensions) {
     }
 }
 Invoke-Checked npm @('install', '--global', '@openai/codex')
+Invoke-Checked npm @('install', '--global', '--ignore-scripts', '@earendil-works/pi-coding-agent')
 $previousGoBin = $env:GOBIN
 try {
     $env:GOBIN = Join-Path $HOME '.local/bin'

@@ -23,6 +23,7 @@
 "brew:neovim" = "latest"
 "brew:oh-my-posh" = "latest"
 "brew:openssl@3" = "latest"
+"brew:pi-coding-agent" = "latest"
 "brew:pkgconf" = "latest"
 "brew:readline" = "latest"
 "brew:ripgrep" = "latest"
