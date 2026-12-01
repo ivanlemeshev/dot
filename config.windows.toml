@@ -14,6 +14,7 @@
 "winget:tree-sitter.tree-sitter-cli" = "latest"
 "winget:marlocarlo.psmux" = "latest"
 "winget:max-sixty.worktrunk" = "latest"
+"winget:rtk-ai.rtk" = "latest"
 "winget:JanDeDobbeleer.OhMyPosh" = "latest"
 # NOTE: WinGet installs FFmpeg as a yt-dlp dependency.
 "winget:yt-dlp.yt-dlp" = "latest"

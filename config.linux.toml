@@ -31,7 +31,7 @@ run = "mkdir -p ~/.tmux/plugins && if test -d ~/.tmux/plugins/tpm/.git; then git
 
 [tasks."configure:tools"]
 description = "Install command line tools"
-depends = ["configure:worktrunk", "configure:grpcurl", "configure:runic", "configure:tree-sitter"]
+depends = ["configure:worktrunk", "configure:rtk", "configure:grpcurl", "configure:runic", "configure:tree-sitter"]
 
 [tasks."configure:grpcurl"]
 description = "Install grpcurl"

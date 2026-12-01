@@ -26,6 +26,7 @@
 "brew:pkgconf" = "latest"
 "brew:readline" = "latest"
 "brew:ripgrep" = "latest"
+"brew:rtk" = "latest"
 "brew:ruff" = "latest"
 "brew:shellcheck" = "latest"
 "brew:sqlite" = "latest"
