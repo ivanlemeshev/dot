@@ -8,7 +8,7 @@ MISE_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 mise bootstrap packages status --missing
 mise dot status --missing
 for tool in go golangci-lint julia node pnpm powershell python rust uv zig; do mise where "$tool"; done
-for command_name in ansible aws bat buf cc clang-format clang-tidy clangd cmake curl direnv fd ffmpeg fish fzf gh git grpcurl jq less lldb lua luarocks nvim oh-my-posh pkg-config rg rtk ruff runic shellcheck tmux tree tree-sitter vim wget wt xz yt-dlp codex claude; do command -v "$command_name"; done
+for command_name in ansible aws bat buf cc clang-format clang-tidy clangd cmake curl direnv fd ffmpeg fish fzf gh git grpcurl jq less lldb lua luarocks nvim oh-my-posh pkg-config rg rtk ruff runic shellcheck tmux tree tree-sitter vim wget wt xz yt-dlp codex claude pi; do command -v "$command_name"; done
 lua -v
 luarocks --version
 pwsh -NoProfile -Command "\$PSVersionTable.PSVersion.ToString()"
@@ -18,6 +18,7 @@ rtk --version
 runic --help >/dev/null
 codex --version
 claude --version
+pi --version
 tree-sitter --version
 bash "$SCRIPT_DIR/../state.sh" verify-versions
 case "${DOTFILES_HIGHLIGHT_MODE:-full}" in

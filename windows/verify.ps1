@@ -19,7 +19,7 @@ Invoke-Checked $mise @('dot', 'status', '--missing')
 foreach ($tool in @('go', 'golangci-lint', 'julia', 'node', 'pnpm', 'python', 'rust', 'uv', 'zig')) {
     Invoke-Checked $mise @('where', $tool)
 }
-foreach ($command in @('git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude')) {
+foreach ($command in @('git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude', 'pi')) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { throw "Required command is missing: $command" }
 }
 Invoke-Checked $mise @('exec', '--', 'node', '--version')
@@ -47,6 +47,7 @@ Invoke-Checked rtk @('--version')
 Invoke-Checked runic @('--help')
 Invoke-Checked codex @('--version')
 Invoke-Checked claude @('--version')
+Invoke-Checked pi @('--version')
 $batTheme = if ($env:DOTFILES_HIGHLIGHT_MODE -eq 'min') { 'custom-min' } else { 'custom' }
 if ($env:BAT_THEME -ne $batTheme -or $env:GH_ACCESSIBLE_COLORS -ne '1' -or (Test-Path Env:NO_COLOR) -or (Test-Path Env:GH_COLOR_LABELS)) {
     throw 'The activated terminal color environment is invalid.'
