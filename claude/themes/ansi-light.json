@@ -2,6 +2,8 @@
   "name": "ANSI",
   "base": "light-ansi",
   "overrides": {
-    "userMessageBackground": "ansi:whiteBright"
+    "userMessageBackground": "ansi:whiteBright",
+    "composerSidebarBackground": "ansi:whiteBright",
+    "memoryBackgroundColor": "ansi:whiteBright"
   }
 }
