@@ -2,6 +2,8 @@
   "name": "ANSI",
   "base": "dark-ansi",
   "overrides": {
-    "userMessageBackground": "ansi:black"
+    "userMessageBackground": "ansi:black",
+    "composerSidebarBackground": "ansi:black",
+    "memoryBackgroundColor": "ansi:black"
   }
 }

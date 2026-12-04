@@ -14,7 +14,7 @@ An asterisk marks the current palette in the list. If your selected palette is g
 
 The palette applies to Ghostty, Konsole, iTerm2, and Windows Terminal. Neovim, Vim, and fzf use the terminal defaults for normal text. The status bars in Neovim, Vim, tmux, and Psmux use the terminal background. VS Code uses its default colors.
 
-For Claude Code, run `/theme` and select `ANSI`. This theme uses the terminal palette and the terminal background behind your prompts. A palette switch selects the dark or light variant. Restart Claude Code after a switch.
+For Claude Code, run `/theme` and select `ANSI`. This theme uses the terminal palette and the terminal background behind your prompts, the side panel, and memory blocks. A palette switch selects the dark or light variant. Restart Claude Code after a switch.
 
 On Windows, a palette change keeps your shortcuts, font, and other settings outside the palette. The unapply task protects local edits from replacement by the original backup.
 
