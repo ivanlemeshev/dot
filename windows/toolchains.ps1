@@ -11,6 +11,7 @@ function Assert-WindowsMsys2 {
 }
 
 function Install-WindowsMsys2 {
+    Write-BootstrapStep 'Check the MSYS2 runtime'
     # NOTE: Portable MSYS2 installations can lack WinGet registration.
     if (-not (Test-WindowsMsys2)) {
         if (Test-Path -LiteralPath 'C:\msys64') {
@@ -18,12 +19,13 @@ function Install-WindowsMsys2 {
         }
         $mise = Find-Mise
         if ($null -eq $mise) { throw 'The mise command is missing.' }
-        Invoke-Checked $mise @('bootstrap', 'packages', 'apply', 'winget:MSYS2.MSYS2', '--yes')
+        Invoke-CheckedWithProgress $mise @('bootstrap', 'packages', 'apply', 'winget:MSYS2.MSYS2', '--yes') 'Install MSYS2'
     }
     Assert-WindowsMsys2
 }
 
 function Install-WindowsLua {
+    param([switch]$UpdatePackages)
     Install-WindowsMsys2
     $msys = 'C:\msys64\usr\bin\env.exe'
     if (-not (Test-Path -LiteralPath $msys)) { throw 'The MSYS2 package is missing from C:\msys64.' }
@@ -31,10 +33,15 @@ function Install-WindowsLua {
     $gcc = 'C:\msys64\ucrt64\bin\gcc.exe'
     $gdb = 'C:\msys64\ucrt64\bin\gdb.exe'
     $rocks = 'C:\msys64\ucrt64\bin\luarocks'
-    Invoke-Checked $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -Syu --noconfirm')
-    Invoke-Checked $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -Syu --noconfirm')
-    if (-not ((Test-Path -LiteralPath $lua) -and (Test-Path -LiteralPath $gcc) -and (Test-Path -LiteralPath $gdb) -and (Test-Path -LiteralPath $rocks))) {
-        Invoke-Checked $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-lua mingw-w64-ucrt-x86_64-lua-luarocks mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gdb')
+    $toolsInstalled = (Test-Path -LiteralPath $lua) -and (Test-Path -LiteralPath $gcc) -and (Test-Path -LiteralPath $gdb) -and (Test-Path -LiteralPath $rocks)
+    if (-not $toolsInstalled -or $UpdatePackages) {
+        Write-BootstrapStep 'Update MSYS2 packages'
+        Invoke-CheckedWithProgress $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -Syu --noconfirm') 'Update MSYS2 packages'
+        Invoke-CheckedWithProgress $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -Syu --noconfirm') 'Complete MSYS2 package update'
+    }
+    if (-not $toolsInstalled) {
+        Write-BootstrapStep 'Install Lua, LuaRocks, GCC, and GDB'
+        Invoke-CheckedWithProgress $msys @('MSYSTEM=UCRT64', 'CHERE_INVOKING=1', '/usr/bin/bash', '-lc', 'pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-lua mingw-w64-ucrt-x86_64-lua-luarocks mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-gdb') 'Install MSYS2 tools'
     }
     Invoke-Checked $lua @('-v')
     Invoke-Checked $gcc @('--version')
@@ -43,20 +50,49 @@ function Install-WindowsLua {
 
 function Install-WindowsCompiler {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-    $installation = if (Test-Path -LiteralPath $vswhere) {
-        & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    }
+    $components = @(
+        'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+        'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
+        'Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset'
+    )
+    if (-not (Test-Path -LiteralPath $vswhere)) { throw 'The Visual Studio Installer is missing.' }
+    $installation = & $vswhere -latest -products '*' -requires $components -property installationPath
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot query Visual Studio installations.' }
     if (-not $installation) {
-        $existing = if (Test-Path -LiteralPath $vswhere) { & $vswhere -latest -products Microsoft.VisualStudio.Product.BuildTools -property installationPath }
+        $existing = & $vswhere -latest -products '*' -property installationPath
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot query Visual Studio installations.' }
+        $installer = Join-Path (Split-Path -Parent $vswhere) 'setup.exe'
         if ($existing) {
-            $installer = Join-Path (Split-Path -Parent $vswhere) 'setup.exe'
-            $process = Start-Process -FilePath $installer -ArgumentList @('modify', '--installPath', "`"$existing`"", '--passive', '--norestart', '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended') -Wait -PassThru
-            if ($process.ExitCode -notin @(0, 3010)) { throw "Visual Studio modification fails with exit code $($process.ExitCode)." }
+            Write-BootstrapStep 'Add C++ and Clang tools to Visual Studio'
+            $arguments = @(
+                'modify', '--installPath', "`"$existing`"", '--passive', '--norestart',
+                '--add', 'Microsoft.VisualStudio.Workload.VCTools',
+                '--add', 'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
+                '--add', 'Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset',
+                '--includeRecommended'
+            )
+            $process = Start-Process -FilePath $installer -ArgumentList $arguments -PassThru
+            Wait-ProcessWithProgress $process 'Visual Studio component installation' @(0, 3010)
         } else {
-            $arguments = @('install', '--id', 'Microsoft.VisualStudio.2022.BuildTools', '--exact', '--source', 'winget', '--override', '--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
-            Invoke-Checked winget $arguments
+            $arguments = @(
+                'install', '--id', 'Microsoft.VisualStudio.2022.BuildTools', '--exact', '--source', 'winget',
+                '--override', '--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --includeRecommended',
+                '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'
+            )
+            Invoke-CheckedWithProgress winget $arguments 'Install Visual Studio Build Tools'
         }
-        $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        $installation = & $vswhere -latest -products '*' -requires $components -property installationPath
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot verify Visual Studio components.' }
     }
-    if (-not $installation) { throw 'The Visual Studio C++ compiler component is missing.' }
+    if (-not $installation) { throw 'The Visual Studio C++ compiler or Clang component is missing.' }
+    $clang = Join-Path $installation 'VC/Tools/Llvm/bin/clang-cl.exe'
+    if (-not (Test-Path -LiteralPath $clang)) {
+        $clang = Join-Path $installation 'VC/Tools/Llvm/x64/bin/clang-cl.exe'
+    }
+    if (-not (Test-Path -LiteralPath $clang)) { throw 'Visual Studio clang-cl is missing.' }
+    $versionOutput = & $clang --version | Out-String
+    if ($LASTEXITCODE -ne 0 -or $versionOutput -notmatch 'clang version (\d+)') { throw 'Cannot read the Visual Studio clang-cl version.' }
+    $clangMajorVersion = [int]$Matches[1]
+    if ($clangMajorVersion -lt 19) { throw 'Visual Studio clang-cl 19 or later is required.' }
+    Write-Host "Visual Studio clang-cl $clangMajorVersion is ready."
 }

@@ -6,6 +6,7 @@
 "winget:Microsoft.VisualStudioCode" = "latest"
 "winget:LLVM.LLVM" = "latest"
 "winget:Kitware.CMake" = "latest"
+"winget:KhronosGroup.VulkanSDK" = "latest"
 "winget:Neovim.Neovim" = "latest"
 "winget:BurntSushi.ripgrep.MSVC" = "latest"
 "winget:sharkdp.bat" = "latest"

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$DryRun, [switch]$NoShell)
+param([switch]$DryRun, [switch]$NoShell, [switch]$UpdatePackages)
 
 $ErrorActionPreference = 'Stop'
 $originalLocation = Get-Location
@@ -7,6 +7,10 @@ $originalLocation = Get-Location
 try {
     . (Join-Path $PSScriptRoot 'windows/helpers.ps1')
     . (Join-Path $PSScriptRoot 'windows/toolchains.ps1')
+    $consoleMode = Disable-ConsoleQuickEdit
+    if ($null -ne $consoleMode) {
+        Write-Host 'Console selection pause is disabled during bootstrap.'
+    }
     Assert-Windows
     $MiseRoot = $PSScriptRoot
     $env:MISE_CONFIG_DIR = $MiseRoot
@@ -14,12 +18,16 @@ try {
     Set-Location $MiseRoot
 
     if ($DryRun) {
-        Write-Host 'Bootstrap upgrades declared WinGet packages and MSYS2 toolchain packages before configuration.'
+        Write-Host 'Bootstrap installs missing packages and skips package upgrades by default.'
+        Write-BootstrapStep 'Check package and link changes'
         Update-ProcessPath
         $mise = Find-Mise
         if ($null -eq $mise) { throw 'Install mise before the dry run.' }
         $env:MISE_TRUSTED_CONFIG_PATHS = $MiseRoot
-        Invoke-Checked $mise @('bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--dry-run')
+        if ($UpdatePackages) {
+            Write-Host 'The update switch also updates the MSYS2 toolchain packages.'
+            Invoke-Checked $mise @('bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--dry-run')
+        }
         Invoke-Checked $mise @('bootstrap', '--dry-run', '--only', 'packages')
         if (-not (Test-WindowsMsys2)) {
             if (Test-Path -LiteralPath 'C:\msys64') { throw 'C:\msys64 exists but its MSYS2 runtime is incomplete.' }
@@ -32,12 +40,15 @@ try {
     if (-not (Test-Administrator)) {
         $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
         if ($NoShell) { $arguments += '-NoShell' }
+        if ($UpdatePackages) { $arguments += '-UpdatePackages' }
+        if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments += '-Verbose' }
         Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -WorkingDirectory $MiseRoot
         return
     }
 
     $target = Join-Path $HOME '.config/mise'
 
+    Write-BootstrapStep 'Prepare Windows package manager'
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Install-PackageProvider -Name NuGet -Force -Scope CurrentUser | Out-Null
@@ -46,6 +57,7 @@ try {
         Repair-WinGetPackageManager -Force -Latest
     }
     Update-ProcessPath
+    Write-BootstrapStep 'Install Git, PowerShell, and mise'
     Install-WinGetPackage 'Git.Git'
     Install-WinGetPackage 'Microsoft.PowerShell'
     Install-WinGetPackage 'jdx.mise'
@@ -58,6 +70,7 @@ try {
     }
     Invoke-Checked $mise @('--version')
 
+    Write-BootstrapStep 'Link the repository configuration'
     Set-RepositoryLink $MiseRoot $target
     $env:MISE_CONFIG_DIR = $target
     $miseDirectory = Split-Path -Parent $mise
@@ -67,18 +80,37 @@ try {
     }
     $env:PATH = "$miseDirectory;$env:PATH"
 
+    Write-BootstrapStep 'Configure Git and trust mise configuration'
     Set-LocalGitConfig
     Invoke-Checked $mise @('trust', (Join-Path $MiseRoot 'config.toml'))
-    Invoke-Checked $mise @('bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--yes')
-    Invoke-Checked $mise @('bootstrap', '--yes', '--only', 'packages')
-    Invoke-Checked $mise @('install')
+    if ($UpdatePackages) {
+        Write-BootstrapStep 'Update declared system packages'
+        Invoke-Checked $mise @('bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--yes')
+    }
+    Write-BootstrapStep 'Install missing system packages'
+    Invoke-CheckedWithProgress $mise @('bootstrap', '--yes', '--only', 'packages') 'System package installation'
+    Write-BootstrapStep 'Install language tools'
+    Invoke-CheckedWithProgress $mise @('install') 'Language tool installation'
+    Write-BootstrapStep 'Prepare terminal palette'
     Invoke-Checked pwsh @('-NoProfile', '-File', (Join-Path $MiseRoot 'scripts/palette.ps1'), 'prepare')
+    Write-BootstrapStep 'Apply dotfile links'
     Backup-ConflictingDotfiles $mise
     Invoke-Checked $mise @('dot', 'apply', '--yes')
     Update-ProcessPath
-    Invoke-Checked $mise @('run', 'configure')
-    Invoke-Checked $mise @('run', 'verify')
+    if ($UpdatePackages) {
+        $env:DOTFILES_UPDATE_PACKAGES = '1'
+    }
+    try {
+        Write-BootstrapStep 'Configure Windows tools and settings'
+        Invoke-CheckedWithProgress $mise @('run', 'configure') 'Windows configuration'
+    } finally {
+        Remove-Item Env:DOTFILES_UPDATE_PACKAGES -ErrorAction SilentlyContinue
+    }
+    Write-BootstrapStep 'Verify the Windows setup'
+    Invoke-CheckedWithProgress $mise @('run', 'verify') 'Windows verification'
     if (-not $NoShell) {
+        Restore-ConsoleMode $consoleMode
+        $consoleMode = $null
         Invoke-Checked pwsh @('-NoLogo', '-NoExit')
     }
 } catch {
@@ -89,5 +121,6 @@ try {
     }
     throw
 } finally {
+    Restore-ConsoleMode $consoleMode
     Set-Location $originalLocation
 }

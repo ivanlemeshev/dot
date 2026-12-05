@@ -10,6 +10,7 @@ function Install-NerdFont {
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
     New-Item -ItemType Directory -Path $temporary -Force | Out-Null
     try {
+        Write-BootstrapStep 'Download the Nerd Font'
         $archive = Join-Path $temporary 'JetBrainsMono.zip'
         Invoke-WebRequest 'https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.zip' -OutFile $archive
         Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $temporary 'fonts')
