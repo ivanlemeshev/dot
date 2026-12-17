@@ -1,3 +1,5 @@
+param([switch]$SystemSetup, [switch]$UpdatePackages)
+
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'helpers.ps1')
 . (Join-Path $PSScriptRoot 'toolchains.ps1')
@@ -5,21 +7,31 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'keyboard.ps1')
 . (Join-Path $PSScriptRoot 'terminal.ps1')
 Assert-Windows
-if (-not (Test-Administrator)) {
-    throw 'Run Windows configuration from an elevated PowerShell.'
+if ($SystemSetup) {
+    if (-not (Test-Administrator)) { throw 'System setup requires an elevated PowerShell.' }
+    Update-ProcessPath
+    Install-WindowsLua -UpdatePackages:$UpdatePackages
+    Install-WindowsCompiler
+    Set-CapsLockMapping
+    if ($env:WINDOWS_TIMEZONE -and (Get-TimeZone).Id -ne $env:WINDOWS_TIMEZONE) {
+        Set-TimeZone -Id $env:WINDOWS_TIMEZONE
+    }
+    if ($env:MACHINE_NAME -and $env:COMPUTERNAME -ne $env:MACHINE_NAME) {
+        Rename-Computer -NewName $env:MACHINE_NAME -Force
+        Write-Host 'The computer name changes after the next restart.'
+    }
+    return
 }
+if (Test-Administrator) { throw 'Run user configuration from a non-administrator PowerShell.' }
 Update-ProcessPath
 Write-BootstrapStep 'Check media tools'
 $null = Invoke-Checked ffmpeg @('-version')
 $null = Invoke-Checked ffprobe @('-version')
-Write-BootstrapStep 'Check editor versions and install toolchains'
+Write-BootstrapStep 'Check editor versions'
 Assert-EditorVersions -Upgrade
-Install-WindowsLua -UpdatePackages:($env:DOTFILES_UPDATE_PACKAGES -eq '1')
-Install-WindowsCompiler
-Write-BootstrapStep 'Configure Git, fonts, keyboard, and editor extensions'
+Write-BootstrapStep 'Configure Git, fonts, and editor extensions'
 Set-LocalGitConfig
 Install-NerdFont
-Set-CapsLockMapping
 Invoke-Checked gh @('config', 'set', 'editor', 'nvim')
 Invoke-Checked gh @('config', 'set', 'pager', 'less')
 Invoke-Checked gh @('config', 'set', 'git_protocol', 'ssh', '--host', 'github.com')
@@ -60,14 +72,6 @@ if ($null -eq $terminal) {
     throw 'Windows Terminal settings directory is unavailable.'
 }
 Set-WindowsTerminalSettings $terminal (Join-Path $PSScriptRoot 'terminal/settings.json')
-
-if ($env:WINDOWS_TIMEZONE -and (Get-TimeZone).Id -ne $env:WINDOWS_TIMEZONE) {
-    Set-TimeZone -Id $env:WINDOWS_TIMEZONE
-}
-if ($env:MACHINE_NAME -and $env:COMPUTERNAME -ne $env:MACHINE_NAME) {
-    Rename-Computer -NewName $env:MACHINE_NAME -Force
-    Write-Host 'The computer name changes after the next restart.'
-}
 
 $env:MISE_NVIM_INSTALL = '1'
 try {

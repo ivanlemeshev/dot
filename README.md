@@ -33,7 +33,7 @@ To set machine options, copy [config.local.toml.example](config.local.toml.examp
 ./bootstrap.sh
 ```
 
-**Windows, from 64-bit PowerShell:**
+**Windows, from 64-bit PowerShell without administrator rights:**
 
 ```powershell
 .\bootstrap.ps1

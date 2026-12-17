@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$DryRun, [switch]$NoShell, [switch]$UpdatePackages)
+param([switch]$DryRun, [switch]$NoShell, [switch]$UpdatePackages, [switch]$SystemSetup)
 
 $ErrorActionPreference = 'Stop'
 $originalLocation = Get-Location
@@ -37,16 +37,22 @@ try {
         return
     }
 
-    if (-not (Test-Administrator)) {
-        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
-        if ($NoShell) { $arguments += '-NoShell' }
-        if ($UpdatePackages) { $arguments += '-UpdatePackages' }
-        if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments += '-Verbose' }
-        Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -WorkingDirectory $MiseRoot
+    $target = Join-Path $HOME '.config/mise'
+    if ($SystemSetup) {
+        if (-not (Test-Administrator)) { throw 'System setup requires an elevated PowerShell.' }
+        Update-ProcessPath
+        $mise = Find-Mise
+        if ($null -eq $mise) { throw 'The mise command is missing.' }
+        $env:MISE_TRUSTED_CONFIG_PATHS = $MiseRoot
+        Set-RepositoryLink $MiseRoot $target
+        Backup-ConflictingDotfiles $mise
+        Invoke-Checked $mise @('dot', 'apply', '--yes')
+        $systemArguments = @('exec', '--', 'pwsh', '-NoProfile', '-File', (Join-Path $MiseRoot 'windows/configure.ps1'), '-SystemSetup')
+        if ($UpdatePackages) { $systemArguments += '-UpdatePackages' }
+        Invoke-Checked $mise $systemArguments
         return
     }
-
-    $target = Join-Path $HOME '.config/mise'
+    if (Test-Administrator) { throw 'Start bootstrap from a non-administrator PowerShell so WinGet can update user packages.' }
 
     Write-BootstrapStep 'Prepare Windows package manager'
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -70,9 +76,6 @@ try {
     }
     Invoke-Checked $mise @('--version')
 
-    Write-BootstrapStep 'Link the repository configuration'
-    Set-RepositoryLink $MiseRoot $target
-    $env:MISE_CONFIG_DIR = $target
     $miseDirectory = Split-Path -Parent $mise
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (($userPath -split ';') -notcontains $miseDirectory) {
@@ -93,9 +96,13 @@ try {
     Invoke-CheckedWithProgress $mise @('install') 'Language tool installation'
     Write-BootstrapStep 'Prepare terminal palette'
     Invoke-Checked pwsh @('-NoProfile', '-File', (Join-Path $MiseRoot 'scripts/palette.ps1'), 'prepare')
-    Write-BootstrapStep 'Apply dotfile links'
-    Backup-ConflictingDotfiles $mise
-    Invoke-Checked $mise @('dot', 'apply', '--yes')
+    Write-BootstrapStep 'Apply links and system settings with administrator rights'
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-SystemSetup', '-NoShell')
+    if ($UpdatePackages) { $arguments += '-UpdatePackages' }
+    if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments += '-Verbose' }
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -WorkingDirectory $MiseRoot -PassThru -WindowStyle Hidden
+    Wait-ProcessWithProgress $process 'Windows system configuration'
+    $env:MISE_CONFIG_DIR = $target
     Update-ProcessPath
     if ($UpdatePackages) {
         $env:DOTFILES_UPDATE_PACKAGES = '1'

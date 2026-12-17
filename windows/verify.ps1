@@ -39,7 +39,7 @@ Invoke-Checked $mise @('dot', 'status', '--missing')
 foreach ($tool in @('go', 'golangci-lint', 'julia', 'node', 'pnpm', 'python', 'rust', 'uv', 'zig')) {
     Invoke-Checked $mise @('where', $tool)
 }
-foreach ($command in @('git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude', 'pi')) {
+foreach ($command in @('git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'qpdf', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude', 'pi')) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { throw "Required command is missing: $command" }
 }
 Invoke-Checked $mise @('exec', '--', 'node', '--version')
@@ -48,6 +48,7 @@ Invoke-Checked $mise @('exec', '--', 'go', 'version')
 Invoke-Checked $mise @('exec', '--', 'rustc', '--version')
 Invoke-Checked lua @('-v')
 Invoke-Checked luarocks @('--version')
+Invoke-Checked qpdf @('--version')
 Invoke-Checked gcc @('--version')
 Invoke-Checked clang-format @('--version')
 Invoke-Checked ffmpeg @('-version')
