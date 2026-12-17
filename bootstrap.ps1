@@ -14,7 +14,7 @@ try {
     Assert-Windows
     $MiseRoot = $PSScriptRoot
     $env:MISE_CONFIG_DIR = $MiseRoot
-    $env:MISE_STATE_DIR = Join-Path $env:LOCALAPPDATA 'mise/state'
+    $env:MISE_STATE_DIR = Join-Path $env:LOCALAPPDATA $(if ($SystemSetup) { 'mise/state-system' } else { 'mise/state' })
     Set-Location $MiseRoot
 
     if ($DryRun) {
@@ -53,6 +53,7 @@ try {
         return
     }
     if (Test-Administrator) { throw 'Start bootstrap from a non-administrator PowerShell so WinGet can update user packages.' }
+    Repair-MiseStateAccess
 
     Write-BootstrapStep 'Prepare Windows package manager'
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
@@ -88,20 +89,26 @@ try {
     Invoke-Checked $mise @('trust', (Join-Path $MiseRoot 'config.toml'))
     if ($UpdatePackages) {
         Write-BootstrapStep 'Update declared system packages'
-        Invoke-Checked $mise @('bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--yes')
+        Invoke-CheckedWithProgress $mise @('--verbose', 'bootstrap', 'packages', 'upgrade', '--manager', 'winget', '--yes') 'WinGet package update'
     }
     Write-BootstrapStep 'Install missing system packages'
-    Invoke-CheckedWithProgress $mise @('bootstrap', '--yes', '--only', 'packages') 'System package installation'
+    Invoke-CheckedWithProgress $mise @('--verbose', 'bootstrap', '--yes', '--only', 'packages') 'System package installation'
     Write-BootstrapStep 'Install language tools'
-    Invoke-CheckedWithProgress $mise @('install') 'Language tool installation'
+    Invoke-CheckedWithProgress $mise @('--verbose', 'install') 'Language tool installation'
     Write-BootstrapStep 'Prepare terminal palette'
     Invoke-Checked pwsh @('-NoProfile', '-File', (Join-Path $MiseRoot 'scripts/palette.ps1'), 'prepare')
     Write-BootstrapStep 'Apply links and system settings with administrator rights'
-    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-SystemSetup', '-NoShell')
-    if ($UpdatePackages) { $arguments += '-UpdatePackages' }
-    if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments += '-Verbose' }
-    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -WorkingDirectory $MiseRoot -PassThru -WindowStyle Hidden
-    Wait-ProcessWithProgress $process 'Windows system configuration'
+    $systemLog = [IO.Path]::GetTempFileName()
+    try {
+        $runner = Join-Path $MiseRoot 'windows/run-system.ps1'
+        $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runner`"", '-LogPath', "`"$systemLog`"")
+        if ($UpdatePackages) { $arguments += '-UpdatePackages' }
+        if ($PSBoundParameters.ContainsKey('Verbose')) { $arguments += '-Verbose' }
+        $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -WorkingDirectory $MiseRoot -PassThru -WindowStyle Hidden
+        Wait-ProcessWithProgress $process 'Windows system configuration' -LogPath $systemLog
+    } finally {
+        Remove-Item -LiteralPath $systemLog -ErrorAction SilentlyContinue
+    }
     $env:MISE_CONFIG_DIR = $target
     Update-ProcessPath
     if ($UpdatePackages) {
@@ -109,12 +116,12 @@ try {
     }
     try {
         Write-BootstrapStep 'Configure Windows tools and settings'
-        Invoke-CheckedWithProgress $mise @('run', 'configure') 'Windows configuration'
+        Invoke-Checked $mise @('run', 'configure')
     } finally {
         Remove-Item Env:DOTFILES_UPDATE_PACKAGES -ErrorAction SilentlyContinue
     }
     Write-BootstrapStep 'Verify the Windows setup'
-    Invoke-CheckedWithProgress $mise @('run', 'verify') 'Windows verification'
+    Invoke-Checked $mise @('run', 'verify')
     if (-not $NoShell) {
         Restore-ConsoleMode $consoleMode
         $consoleMode = $null

@@ -5,17 +5,17 @@ $StateDirectory = Join-Path $HOME '.local/state/dotfiles-windows'
 function Invoke-Checked {
     [CmdletBinding()]
     param([string]$Command, [string[]]$Arguments)
-    Write-Verbose "Run: $Command $($Arguments -join ' ')"
+    Write-Host "Run: $Command $($Arguments -join ' ')"
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "$Command fails with exit code $LASTEXITCODE."
+        throw "$Command $($Arguments -join ' ') fails with exit code $LASTEXITCODE."
     }
 }
 
 function Invoke-CheckedWithProgress {
     param([string]$Command, [string[]]$Arguments, [string]$Activity)
-    Write-Verbose "Run: $Command $($Arguments -join ' ')"
     Write-Host "$Activity started."
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
     if (-not ('DotfilesConsoleHeartbeat' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
@@ -45,6 +45,7 @@ public sealed class DotfilesConsoleHeartbeat : IDisposable {
     $heartbeat = [DotfilesConsoleHeartbeat]::new($Activity)
     try {
         Invoke-Checked $Command $Arguments
+        Write-Host "$Activity completes ($([int]$elapsed.Elapsed.TotalSeconds)s)."
     } finally {
         $heartbeat.Dispose()
     }
@@ -56,19 +57,30 @@ function Write-BootstrapStep {
 }
 
 function Wait-ProcessWithProgress {
-    param([Diagnostics.Process]$Process, [string]$Activity, [int[]]$AllowedExitCodes = @(0))
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    $nextUpdate = 5
-    while (-not $Process.HasExited) {
-        Start-Sleep -Milliseconds 500
-        $Process.Refresh()
-        if (-not $Process.HasExited -and $timer.Elapsed.TotalSeconds -ge $nextUpdate) {
-            Write-Host "$Activity is still running ($([int]$timer.Elapsed.TotalSeconds)s)."
-            $nextUpdate += 5
-        }
+    param([Diagnostics.Process]$Process, [string]$Activity, [int[]]$AllowedExitCodes = @(0), [string]$LogPath)
+    $reader = $null
+    if ($LogPath) {
+        $stream = [IO.File]::Open($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
     }
-    if ($Process.ExitCode -notin $AllowedExitCodes) {
-        throw "$Activity fails with exit code $($Process.ExitCode)."
+    try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $nextUpdate = 5
+        while (-not $Process.HasExited) {
+            if ($null -ne $reader) { Write-Host -NoNewline $reader.ReadToEnd() }
+            Start-Sleep -Milliseconds 500
+            $Process.Refresh()
+            if (-not $Process.HasExited -and $timer.Elapsed.TotalSeconds -ge $nextUpdate) {
+                Write-Host "$Activity is still running ($([int]$timer.Elapsed.TotalSeconds)s)."
+                $nextUpdate += 5
+            }
+        }
+        if ($null -ne $reader) { Write-Host -NoNewline $reader.ReadToEnd() }
+        if ($Process.ExitCode -notin $AllowedExitCodes) {
+            throw "$Activity fails with exit code $($Process.ExitCode)."
+        }
+    } finally {
+        if ($null -ne $reader) { $reader.Dispose() }
     }
 }
 
@@ -164,10 +176,32 @@ function Find-Mise {
     return $null
 }
 
+function Repair-MiseStateAccess {
+    $checkpoint = Join-Path $env:MISE_STATE_DIR 'history/index/checkpoints.json'
+    try {
+        $null = [IO.File]::ReadAllText($checkpoint)
+        return
+    } catch [IO.FileNotFoundException] {
+        return
+    } catch [IO.DirectoryNotFoundException] {
+        return
+    } catch [UnauthorizedAccessException] {
+        Write-BootstrapStep 'Repair access to mise user state'
+    }
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $repair = Join-Path $PSScriptRoot 'repair-mise-state.ps1'
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$repair`"", '-UserSid', $sid)
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -PassThru -WindowStyle Hidden
+    Wait-ProcessWithProgress $process 'Mise state access repair'
+    $null = [IO.File]::ReadAllText($checkpoint)
+}
+
 function Install-WinGetPackage {
     param([string]$Id)
+    Write-Host "Check installed package: $Id"
     & winget list --id $Id --exact --source winget --accept-source-agreements --disable-interactivity *> $null
     if ($LASTEXITCODE -eq 0) {
+        Write-Host "$Id is already installed."
         return
     }
     Invoke-CheckedWithProgress winget @('install', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') "Install $Id"
