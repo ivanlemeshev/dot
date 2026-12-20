@@ -66,6 +66,21 @@ try {
 }
 Invoke-CheckedWithProgress julia @('-e', 'using Pkg; Pkg.Apps.add("Runic")') 'Install Runic'
 
+Write-BootstrapStep 'Install and verify Antigravity CLI'
+$antigravity = Join-Path $env:LOCALAPPDATA 'agy/bin/agy.exe'
+if (-not (Test-Path -LiteralPath $antigravity)) {
+    $installer = Join-Path ([IO.Path]::GetTempPath()) "antigravity-install-$PID.ps1"
+    try {
+        Invoke-WebRequest -Uri 'https://antigravity.google/cli/install.ps1' -OutFile $installer
+        Invoke-Checked pwsh @('-NoProfile', '-File', $installer)
+    } finally {
+        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+    }
+    Update-ProcessPath
+}
+if (-not (Test-Path -LiteralPath $antigravity)) { throw 'Antigravity CLI is missing.' }
+Invoke-Checked $antigravity @('--version')
+
 Write-BootstrapStep 'Configure Windows Terminal'
 $terminal = Get-WindowsTerminalSettingsDirectory
 if ($null -eq $terminal) {

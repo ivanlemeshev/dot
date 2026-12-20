@@ -19,7 +19,7 @@ eval "$(mise activate bash --shims)"''' }
 
 [tasks.configure]
 description = "Configure shell plugins and command line tools"
-depends = ["configure:timezone", "configure:hostname", "configure:fish", "configure:vim", "configure:nvim", "configure:nvim-treesitter", "configure:bat", "configure:commands", "configure:fonts", "configure:oh-my-posh", "configure:tmux", "configure:git", "configure:gh", "configure:tools", "configure:assistants", "configure:desktop"]
+depends = ["configure:timezone", "configure:hostname", "configure:fish", "configure:vim", "configure:nvim", "configure:nvim-treesitter", "configure:bat", "configure:commands", "configure:fonts", "configure:oh-my-posh", "configure:tmux", "configure:git", "configure:gh", "configure:tools", "configure:assistants", "configure:antigravity", "configure:desktop"]
 
 [tasks."configure:vim"]
 description = "Prepare Vim"
@@ -57,6 +57,10 @@ run = "curl -fsSL https://claude.ai/install.sh | bash && command -v claude"
 [tasks."configure:pi"]
 description = "Install Pi"
 run = "npm install --global --ignore-scripts @earendil-works/pi-coding-agent && command -v pi"
+
+[tasks."configure:antigravity"]
+description = "Install Antigravity CLI"
+run = "bash {{config_source | dirname}}/linux/tasks/configure/antigravity.sh"
 
 [tasks."configure:oh-my-posh"]
 description = "Install Oh My Posh"
