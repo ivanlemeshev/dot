@@ -3,10 +3,118 @@ $script:MiseRoot = Split-Path -Parent $PSScriptRoot
 $StateDirectory = Join-Path $HOME '.local/state/dotfiles-windows'
 
 function Invoke-Checked {
+    [CmdletBinding()]
     param([string]$Command, [string[]]$Arguments)
+    Write-Host "Run: $Command $($Arguments -join ' ')"
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "$Command fails with exit code $LASTEXITCODE."
+        throw "$Command $($Arguments -join ' ') fails with exit code $LASTEXITCODE."
+    }
+}
+
+function Invoke-CheckedWithProgress {
+    param([string]$Command, [string[]]$Arguments, [string]$Activity)
+    Write-Host "$Activity started."
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    if (-not ('DotfilesConsoleHeartbeat' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Threading;
+public sealed class DotfilesConsoleHeartbeat : IDisposable {
+    private readonly string activity;
+    private readonly Stopwatch elapsed = Stopwatch.StartNew();
+    private readonly Timer timer;
+    private int disposed;
+    public DotfilesConsoleHeartbeat(string activity) {
+        this.activity = activity;
+        timer = new Timer(WriteHeartbeat, null, 5000, 5000);
+    }
+    private void WriteHeartbeat(object state) {
+        if (Volatile.Read(ref disposed) == 0) {
+            Console.WriteLine("{0} is still running ({1}s).", activity, (int)elapsed.Elapsed.TotalSeconds);
+        }
+    }
+    public void Dispose() {
+        Interlocked.Exchange(ref disposed, 1);
+        timer.Dispose();
+    }
+}
+'@
+    }
+    $heartbeat = [DotfilesConsoleHeartbeat]::new($Activity)
+    try {
+        Invoke-Checked $Command $Arguments
+        Write-Host "$Activity completes ($([int]$elapsed.Elapsed.TotalSeconds)s)."
+    } finally {
+        $heartbeat.Dispose()
+    }
+}
+
+function Write-BootstrapStep {
+    param([string]$Message)
+    Write-Host "`n==> $Message"
+}
+
+function Wait-ProcessWithProgress {
+    param([Diagnostics.Process]$Process, [string]$Activity, [int[]]$AllowedExitCodes = @(0), [string]$LogPath)
+    $reader = $null
+    if ($LogPath) {
+        $stream = [IO.File]::Open($LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
+    }
+    try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        $nextUpdate = 5
+        while (-not $Process.HasExited) {
+            if ($null -ne $reader) { Write-Host -NoNewline $reader.ReadToEnd() }
+            Start-Sleep -Milliseconds 500
+            $Process.Refresh()
+            if (-not $Process.HasExited -and $timer.Elapsed.TotalSeconds -ge $nextUpdate) {
+                Write-Host "$Activity is still running ($([int]$timer.Elapsed.TotalSeconds)s)."
+                $nextUpdate += 5
+            }
+        }
+        if ($null -ne $reader) { Write-Host -NoNewline $reader.ReadToEnd() }
+        if ($Process.ExitCode -notin $AllowedExitCodes) {
+            throw "$Activity fails with exit code $($Process.ExitCode)."
+        }
+    } finally {
+        if ($null -ne $reader) { $reader.Dispose() }
+    }
+}
+
+function Disable-ConsoleQuickEdit {
+    if (-not ('DotfilesConsoleMode' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DotfilesConsoleMode {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr GetStdHandle(int handle);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetConsoleMode(IntPtr handle, uint mode);
+}
+'@
+    }
+    $handle = [DotfilesConsoleMode]::GetStdHandle(-10)
+    [uint32]$mode = 0
+    if (-not [DotfilesConsoleMode]::GetConsoleMode($handle, [ref]$mode)) {
+        return $null
+    }
+    $updatedMode = [uint32](($mode -bor 0x80) -band 0xFFFFFFBF)
+    if ([DotfilesConsoleMode]::SetConsoleMode($handle, $updatedMode)) {
+        return [pscustomobject]@{ Handle = $handle; Mode = $mode }
+    }
+    return $null
+}
+
+function Restore-ConsoleMode {
+    param($ConsoleMode)
+    if ($null -ne $ConsoleMode) {
+        [void][DotfilesConsoleMode]::SetConsoleMode($ConsoleMode.Handle, $ConsoleMode.Mode)
     }
 }
 
@@ -68,13 +176,35 @@ function Find-Mise {
     return $null
 }
 
+function Repair-MiseStateAccess {
+    $checkpoint = Join-Path $env:MISE_STATE_DIR 'history/index/checkpoints.json'
+    try {
+        $null = [IO.File]::ReadAllText($checkpoint)
+        return
+    } catch [IO.FileNotFoundException] {
+        return
+    } catch [IO.DirectoryNotFoundException] {
+        return
+    } catch [UnauthorizedAccessException] {
+        Write-BootstrapStep 'Repair access to mise user state'
+    }
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $repair = Join-Path $PSScriptRoot 'repair-mise-state.ps1'
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$repair`"", '-UserSid', $sid)
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -Verb RunAs -PassThru -WindowStyle Hidden
+    Wait-ProcessWithProgress $process 'Mise state access repair'
+    $null = [IO.File]::ReadAllText($checkpoint)
+}
+
 function Install-WinGetPackage {
     param([string]$Id)
+    Write-Host "Check installed package: $Id"
     & winget list --id $Id --exact --source winget --accept-source-agreements --disable-interactivity *> $null
     if ($LASTEXITCODE -eq 0) {
+        Write-Host "$Id is already installed."
         return
     }
-    Invoke-Checked winget @('install', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    Invoke-CheckedWithProgress winget @('install', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') "Install $Id"
     Update-ProcessPath
 }
 
@@ -196,7 +326,7 @@ function Restore-DotfileBackups {
 
 function Update-RequiredPackage {
     param([string]$Id)
-    Invoke-Checked winget @('upgrade', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    Invoke-CheckedWithProgress winget @('upgrade', '--id', $Id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity') "Update $Id"
     Update-ProcessPath
 }
 

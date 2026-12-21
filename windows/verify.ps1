@@ -10,8 +10,28 @@ Assert-WindowsMsys2
 Assert-EditorVersions
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Visual Studio Build Tools is missing.' }
-$compiler = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if ($LASTEXITCODE -ne 0 -or -not $compiler) { throw 'The Microsoft C++ compiler component is missing.' }
+$components = @(
+    'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+    'Microsoft.VisualStudio.Component.VC.Llvm.Clang',
+    'Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset'
+)
+$compiler = & $vswhere -latest -products '*' -requires $components -property installationPath
+if ($LASTEXITCODE -ne 0 -or -not $compiler) { throw 'The Visual Studio C++ compiler or Clang component is missing.' }
+$clang = Join-Path $compiler 'VC/Tools/Llvm/bin/clang-cl.exe'
+if (-not (Test-Path -LiteralPath $clang)) { $clang = Join-Path $compiler 'VC/Tools/Llvm/x64/bin/clang-cl.exe' }
+if (-not (Test-Path -LiteralPath $clang)) { throw 'Visual Studio clang-cl is missing.' }
+$clangVersion = & $clang --version | Out-String
+if ($LASTEXITCODE -ne 0 -or $clangVersion -notmatch 'clang version (\d+)') { throw 'Cannot read the Visual Studio clang-cl version.' }
+if ([int]$Matches[1] -lt 19) { throw 'Visual Studio clang-cl 19 or later is required.' }
+if (-not $env:VULKAN_SDK) {
+    $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'Machine')
+}
+if (-not $env:VULKAN_SDK) {
+    $env:VULKAN_SDK = [Environment]::GetEnvironmentVariable('VULKAN_SDK', 'User')
+}
+if (-not $env:VULKAN_SDK -or -not (Test-Path -LiteralPath (Join-Path $env:VULKAN_SDK 'Include/vulkan/vulkan.h'))) {
+    throw 'The Vulkan SDK or its VULKAN_SDK environment variable is missing.'
+}
 $mise = Find-Mise
 if ($null -eq $mise) { throw 'The mise command is missing.' }
 Invoke-Checked $mise @('bootstrap', 'packages', 'status', '--missing')
@@ -19,7 +39,7 @@ Invoke-Checked $mise @('dot', 'status', '--missing')
 foreach ($tool in @('go', 'golangci-lint', 'julia', 'node', 'pnpm', 'python', 'rust', 'uv', 'zig')) {
     Invoke-Checked $mise @('where', $tool)
 }
-foreach ($command in @('git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude', 'pi')) {
+foreach ($command in @('agy', 'git', 'gh', 'code', 'pwsh', 'nvim', 'bat', 'rg', 'fd', 'fzf', 'tree-sitter', 'psmux', 'git-wt', 'oh-my-posh', 'ffmpeg', 'yt-dlp', 'jq', 'less', 'qpdf', 'lua', 'luarocks', 'gcc', 'gdb', 'clang', 'clang-format', 'clang-tidy', 'clangd', 'cmake', 'grpcurl', 'rtk', 'runic', 'codex', 'claude', 'pi')) {
     if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { throw "Required command is missing: $command" }
 }
 Invoke-Checked $mise @('exec', '--', 'node', '--version')
@@ -28,6 +48,7 @@ Invoke-Checked $mise @('exec', '--', 'go', 'version')
 Invoke-Checked $mise @('exec', '--', 'rustc', '--version')
 Invoke-Checked lua @('-v')
 Invoke-Checked luarocks @('--version')
+Invoke-Checked qpdf @('--version')
 Invoke-Checked gcc @('--version')
 Invoke-Checked clang-format @('--version')
 Invoke-Checked ffmpeg @('-version')
@@ -48,6 +69,7 @@ Invoke-Checked runic @('--help')
 Invoke-Checked codex @('--version')
 Invoke-Checked claude @('--version')
 Invoke-Checked pi @('--version')
+Invoke-Checked agy @('--version')
 $batTheme = if ($env:DOTFILES_HIGHLIGHT_MODE -eq 'min') { 'custom-min' } else { 'custom' }
 if ($env:BAT_THEME -ne $batTheme -or $env:GH_ACCESSIBLE_COLORS -ne '1' -or (Test-Path Env:NO_COLOR) -or (Test-Path Env:GH_COLOR_LABELS)) {
     throw 'The activated terminal color environment is invalid.'

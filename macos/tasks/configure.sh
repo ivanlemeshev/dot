@@ -12,6 +12,7 @@ fi
 
 bash "$SCRIPT_DIR/../state.sh" versions
 bash "$MISE_ROOT/linux/tasks/configure/git.sh"
+bash "$MISE_ROOT/linux/tasks/configure/antigravity.sh"
 gh config set editor nvim
 gh config set pager less
 gh config set git_protocol ssh --host github.com

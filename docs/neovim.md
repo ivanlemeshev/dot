@@ -186,6 +186,12 @@ _(Default)_ means Neovim provides the mapping. _(Custom)_ means this setup or on
 - `<C-w>_` - Set the current window to maximum height. _(Default)_
 - `<C-w>|` - Set the current window to maximum width. _(Default)_
 
+## Multicursor
+
+- `Q` - Add a cursor at the current position. _(Default)_
+- `<C-l>` - Clear extra cursors. _(Default)_
+- `gQ` - Restore the extra cursors. _(Default)_
+
 ## FZF bindings
 
 - `<leader>ff` - Find files by name. _(Custom)_

@@ -33,11 +33,13 @@ To set machine options, copy [config.local.toml.example](config.local.toml.examp
 ./bootstrap.sh
 ```
 
-**Windows, from 64-bit PowerShell:**
+**Windows, from 64-bit PowerShell without administrator rights:**
 
 ```powershell
 .\bootstrap.ps1
 ```
+
+Run `.\bootstrap.ps1 -UpdatePackages` to upgrade WinGet packages and the MSYS2 toolchain. Run `mise bootstrap packages upgrade --manager winget --yes` to upgrade only declared WinGet packages. A normal bootstrap installs missing packages without upgrading installed packages.
 
 For theme changes after setup, see [Color themes](docs/themes.md).
 

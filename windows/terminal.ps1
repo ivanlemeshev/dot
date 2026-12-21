@@ -151,9 +151,6 @@ function Set-WindowsTerminalSettings {
         }
         $updateRestoreHash = $null -ne $item -and $item.LinkType -ne 'SymbolicLink' -and
         (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -eq $saved.applied
-        if (-not $ThemesOnly -and -not $updateRestoreHash) {
-            throw 'Windows Terminal settings change after setup. Keep the current file and review terminal.json.'
-        }
         $saved
     } else {
         [pscustomobject]@{

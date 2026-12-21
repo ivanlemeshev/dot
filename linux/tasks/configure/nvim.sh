@@ -6,7 +6,7 @@ set -euo pipefail
 . /etc/os-release
 if [[ "$ID" == fedora ]]; then
   native_nvim_ready() {
-    /usr/bin/nvim --headless -u NONE '+lua if vim.fn.has("nvim-0.12") ~= 1 then vim.cmd("cquit 1") end' +qa
+    /usr/bin/nvim --headless -u NONE '+lua if vim.fn.has("nvim-0.13") ~= 1 then vim.cmd("cquit 1") end' +qa
   }
   if ! native_nvim_ready; then sudo dnf upgrade -y neovim; fi
   if native_nvim_ready; then
